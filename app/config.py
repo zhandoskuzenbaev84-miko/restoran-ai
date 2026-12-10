@@ -1,5 +1,6 @@
 """Ilova sozlamalari."""
 
+import os
 from functools import lru_cache
 from pathlib import Path
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -32,10 +33,18 @@ class Settings(BaseSettings):
     )
 
     @property
-    def resolved_db_path(self) -> Path:
+    def source_db_path(self) -> Path:
+        """Lokal loyihadagi asl SQLite fayl manzilini qaytaradi."""
         path = Path(self.database_path)
         if not path.is_absolute():
             path = BASE_DIR / path
+        return path
+
+    @property
+    def resolved_db_path(self) -> Path:
+        path = self.source_db_path
+        if os.getenv("VERCEL"):
+            return Path("/tmp") / path.name
         return path
 
     @property

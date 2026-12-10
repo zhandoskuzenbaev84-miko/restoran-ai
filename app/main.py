@@ -30,7 +30,10 @@ STATIC_DIR = BASE_DIR / "static"
 
 def create_app(db_path: Optional[Path] = None) -> FastAPI:
     settings = get_settings()
-    db = RestaurantDB(db_path or settings.resolved_db_path)
+    db = RestaurantDB(
+        db_path or settings.resolved_db_path,
+        source_db_path=None if db_path else settings.source_db_path,
+    )
     assistant = RestaurantAssistant(db=db, settings=settings)
 
     app = FastAPI(

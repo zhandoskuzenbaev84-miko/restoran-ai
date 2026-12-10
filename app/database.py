@@ -3,11 +3,16 @@
 from __future__ import annotations
 
 import json
+import os
+import shutil
 import sqlite3
+import stat
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 from typing import Iterator, Optional
+
+BASE_DIR = Path(__file__).resolve().parent.parent
 
 
 SEED_CATEGORIES = [
@@ -742,11 +747,54 @@ SEED_MENU_ITEMS = [
 class RestaurantDB:
     """SQLite ma'lumotlar bazasi bilan ishlash qatlami."""
 
-    def __init__(self, db_path: Path):
-        self.db_path = Path(db_path)
+    def __init__(self, db_path: Path, source_db_path: Optional[Path] = None):
+        raw_path = Path(db_path)
+        self.db_path, inferred_source = self._resolve_runtime_paths(raw_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        self._prepare_vercel_db(source_db_path or inferred_source)
         self._init_schema()
         self._seed_if_empty()
+
+    @staticmethod
+    def _is_vercel() -> bool:
+        return bool(os.getenv("VERCEL"))
+
+    @classmethod
+    def _resolve_runtime_paths(cls, db_path: Path) -> tuple[Path, Optional[Path]]:
+        """Vercel serverless muhitida faqat o'qiladigan repo yo'lini /tmp ga yo'naltiradi."""
+        if not cls._is_vercel():
+            return db_path, None
+
+        resolved = db_path if db_path.is_absolute() else (BASE_DIR / db_path)
+        try:
+            resolved.resolve().relative_to(BASE_DIR.resolve())
+            is_inside_repo = True
+        except ValueError:
+            is_inside_repo = False
+
+        if is_inside_repo or not db_path.is_absolute():
+            return Path("/tmp") / resolved.name, resolved
+        return db_path, None
+
+    def _prepare_vercel_db(self, source_db_path: Optional[Path] = None) -> None:
+        """Vercel'da repodagi boshlang'ich .db fayl mavjud bo'lsa /tmp ga nusxalaydi."""
+        if not self._is_vercel():
+            return
+        if self.db_path.exists() and self.db_path.stat().st_size > 0:
+            return
+
+        candidates: list[Path] = []
+        if source_db_path is not None:
+            candidates.append(Path(source_db_path))
+        elif self.db_path.parent == Path("/tmp"):
+            candidates.append(BASE_DIR / "data" / self.db_path.name)
+            candidates.append(BASE_DIR / self.db_path.name)
+
+        for src in candidates:
+            if src.exists() and src.is_file() and src.resolve() != self.db_path.resolve():
+                shutil.copy2(src, self.db_path)
+                os.chmod(self.db_path, self.db_path.stat().st_mode | stat.S_IWUSR | stat.S_IRUSR)
+                break
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:

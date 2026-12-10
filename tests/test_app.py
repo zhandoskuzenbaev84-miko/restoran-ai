@@ -1,8 +1,11 @@
 """Restoran AI-Ofitsiant API va biznes-mantiq testlari."""
 
+import os
 import tempfile
 import unittest
+import uuid
 from pathlib import Path
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
@@ -303,6 +306,75 @@ class RestaurantAITests(unittest.TestCase):
             self.assertIsNone(data["order_confirmed"])
             self.assertEqual(data["cart"]["item_count"], 1)
             self.assertIn("unaqa taom yo'q", data["reply"].lower())
+
+    def test_vercel_db_routing_copies_existing_seed_and_seeds_fresh_db(self) -> None:
+        from app.config import BASE_DIR, get_settings
+
+        # 1. Lokal rejimda (VERCEL yo'q) yo'l o'zgarmasligi kerak
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("VERCEL", None)
+            get_settings.cache_clear()
+            local_settings = get_settings()
+            self.assertEqual(local_settings.resolved_db_path, BASE_DIR / "data" / "restaurant.db")
+
+        # 2. Vercel rejimida mavjud .db nusxalanishi va yozish ishlashi kerak
+        copy_name = f"test_vercel_copy_{uuid.uuid4().hex}.db"
+        fresh_name = f"test_vercel_fresh_{uuid.uuid4().hex}.db"
+        copy_tmp = Path("/tmp") / copy_name
+        fresh_tmp = Path("/tmp") / fresh_name
+        seed_src = Path(self.tmpdir.name) / copy_name
+
+        try:
+            # Tayyor boshlang'ich bazani temp papkada yaratib olamiz
+            from app.database import RestaurantDB
+
+            seed_db = RestaurantDB(seed_src)
+            seed_db.add_to_cart("seed-sess", 2, 1, 1)
+
+            with patch.dict(os.environ, {"VERCEL": "1", "DATABASE_PATH": str(seed_src)}):
+                get_settings.cache_clear()
+                vercel_settings = get_settings()
+                self.assertEqual(vercel_settings.resolved_db_path, copy_tmp)
+
+                vercel_app = create_app()
+                vercel_client = TestClient(vercel_app)
+                self.assertTrue(copy_tmp.exists())
+
+                # Repodagi tayyor bazadan ma'lumot nusxalanganini tekshirish
+                copied_cart = vercel_client.get("/api/cart/seed-sess").json()
+                self.assertEqual(copied_cart["item_count"], 1)
+
+                # Nusxalangan bazaga yangi yozish ishlashini tekshirish
+                res = vercel_client.post(
+                    "/api/chat",
+                    json={
+                        "session_id": "vercel-s1",
+                        "message": "1 ta osh bering",
+                        "table_number": 1,
+                        "language": "uz",
+                    },
+                )
+                self.assertEqual(res.status_code, 200)
+                self.assertEqual(res.json()["cart"]["item_count"], 1)
+
+                # /tmp da nusxa mavjud bo'lganda qayta create_app() mavjud yozuvlarni o'chirmasligi kerak
+                vercel_client_2 = TestClient(create_app())
+                self.assertEqual(vercel_client_2.get("/api/cart/vercel-s1").json()["item_count"], 1)
+
+            # 3. Repoda boshlang'ich .db bo'lmasa /tmp da yangi baza yaratilib seed qilinishi kerak
+            missing_src = Path(self.tmpdir.name) / fresh_name
+            with patch.dict(os.environ, {"VERCEL": "1", "DATABASE_PATH": str(missing_src)}):
+                get_settings.cache_clear()
+                fresh_app = create_app()
+                fresh_client = TestClient(fresh_app)
+                self.assertTrue(fresh_tmp.exists())
+                menu = fresh_client.get("/api/menu").json()
+                self.assertGreaterEqual(len(menu), 35)
+        finally:
+            get_settings.cache_clear()
+            for p in (copy_tmp, fresh_tmp):
+                if p.exists():
+                    p.unlink()
 
 
 if __name__ == "__main__":
