@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Oshxona Paneli (KDS) & Stop-list — Choyxona AI</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+  <style>
+    .kitchen-layout {
+      display: grid;
+      grid-template-columns: 1.3fr 1fr;
+      gap: 16px;
+      padding: 16px 24px;
+      max-width: 1500px;
+      width: 100%;
+      margin: 0 auto;
+    }
+    .orders-list, .stoplist-list {
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-height: calc(100vh - 160px);
+      overflow-y: auto;
+    }
+    .order-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .order-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .status-pill {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+    .status-new { background: rgba(232,155,60,0.2); color: var(--accent-strong); }
+    .status-preparing { background: rgba(52,152,219,0.2); color: #5dade2; }
+    .status-ready { background: rgba(46,204,113,0.2); color: var(--green); }
+    .status-served { background: rgba(184,170,153,0.15); color: var(--muted); }
+    .order-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .stoplist-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+    @media (max-width: 980px) {
+      .kitchen-layout { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-dot"></div>
+      <div>
+        <h1>🍳 Oshxona Paneli (KDS) & Stop-list</h1>
+        <span class="subtitle">Jonli buyurtmalar va menyu mavjudligini boshqarish</span>
+      </div>
+    </div>
+    <div class="topbar-controls">
+      <a href="/" class="control-btn">⬅️ Mijoz planshetiga qaytish</a>
+    </div>
+  </header>
+
+  <main class="kitchen-layout">
+    <section class="panel">
+      <div class="panel-header">
+        <h2>🧾 Kelib tushgan buyurtmalar</h2>
+        <button id="refreshBtn" class="control-btn">🔄 Yangilash</button>
+      </div>
+      <div id="ordersList" class="orders-list"></div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header">
+        <div style="display:flex;gap:8px;">
+          <button id="tabStopBtn" class="cat-tab active" onclick="switchRightTab('stop')">🚫 Stop-list boshqaruvi</button>
+          <button id="tabChatBtn" class="cat-tab" onclick="switchRightTab('chat')">💬 Mijoz suhbatlari</button>
+        </div>
+        <span class="subtitle">Saqlangan yozishmalar va menyu</span>
+      </div>
+      <div id="stopList" class="stoplist-list"></div>
+      <div id="chatLogsList" class="orders-list" style="display:none;"></div>
+    </section>
+  </main>
+
+  <script>
+    const statusLabels = {
+      new: "Yangi",
+      preparing: "Tayyorlanmoqda",
+      ready: "Tayyor",
+      served: "Topshirildi",
+      cancelled: "Bekor qilindi"
+    };
+
+    function switchRightTab(tab) {
+      const stopEl = document.getElementById("stopList");
+      const chatEl = document.getElementById("chatLogsList");
+      document.getElementById("tabStopBtn").classList.toggle("active", tab === "stop");
+      document.getElementById("tabChatBtn").classList.toggle("active", tab === "chat");
+      stopEl.style.display = tab === "stop" ? "flex" : "none";
+      chatEl.style.display = tab === "chat" ? "flex" : "none";
+      if (tab === "chat") loadConversations();
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    async function loadConversations() {
+      const res = await fetch("/api/conversations");
+      const sessions = await res.json();
+      const box = document.getElementById("chatLogsList");
+      if (!sessions.length) {
+        box.innerHTML = `<p class="empty-hint">Hozircha mijozlar bilan suhbatlar yo'q.</p>`;
+        return;
+      }
+      box.innerHTML = "";
+      sessions.forEach(s => {
+        const card = document.createElement("div");
+        card.className = "order-card";
+        const tableLabel = s.table_number ? `${s.table_number}-stol` : "Stol aniqlanmagan";
+        const msgsHtml = s.messages.map(m =>
+          `<div style="font-size:0.84rem;padding:4px 0;border-bottom:1px solid rgba(58,49,40,0.35);">
+            <strong style="color:${m.role === 'user' ? 'var(--accent-strong)' : 'var(--green)'};">
+              ${m.role === 'user' ? 'Mijoz' : 'AI-Ofitsiant'}:
+            </strong>
+            <span>${escapeHtml(m.content)}</span>
+          </div>`
+        ).join("");
+        card.innerHTML = `
+          <div class="order-head">
+            <strong>💬 ${tableLabel} (${s.session_id.slice(-6)})</strong>
+            <span class="subtitle">${s.last_time || ""}</span>
+          </div>
+          <div>${msgsHtml}</div>
+        `;
+        box.appendChild(card);
+      });
+    }
+
+    async function loadOrders() {
+      const res = await fetch("/api/orders");
+      const orders = await res.json();
+      const box = document.getElementById("ordersList");
+      if (!orders.length) {
+        box.innerHTML = `<p class="empty-hint">Hozircha buyurtmalar yo'q.</p>`;
+        return;
+      }
+      box.innerHTML = "";
+      orders.forEach(o => {
+        const card = document.createElement("div");
+        card.className = "order-card";
+        const itemsHtml = o.items.map(i => `<li>${i.quantity} × ${i.item_name} (${i.subtotal.toLocaleString("ru-RU")} so'm)</li>`).join("");
+        card.innerHTML = `
+          <div class="order-head">
+            <strong>Buyurtma #${o.id} — ${o.table_number}-stol</strong>
+            <span class="status-pill status-${o.status}">${statusLabels[o.status] || o.status}</span>
+          </div>
+          <ul style="padding-left:18px;font-size:0.88rem;color:var(--muted)">${itemsHtml}</ul>
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <strong>Jami: ${o.total_amount.toLocaleString("ru-RU")} so'm</strong>
+            <div class="order-actions">
+              ${o.status === "new" ? `<button class="add-btn" onclick="setStatus(${o.id}, 'preparing')">🔥 Tayyorlash</button>` : ""}
+              ${o.status === "preparing" ? `<button class="add-btn" onclick="setStatus(${o.id}, 'ready')">✅ Tayyor</button>` : ""}
+              ${o.status === "ready" ? `<button class="add-btn" onclick="setStatus(${o.id}, 'served')">🍽 Topshirildi</button>` : ""}
+            </div>
+          </div>
+        `;
+        box.appendChild(card);
+      });
+    }
+
+    async function setStatus(id, status) {
+      await fetch(`/api/orders/${id}/status`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status })
+      });
+      loadOrders();
+    }
+
+    async function loadStopList() {
+      const res = await fetch("/api/menu");
+      const items = await res.json();
+      const box = document.getElementById("stopList");
+      box.innerHTML = "";
+      items.forEach(item => {
+        const row = document.createElement("div");
+        row.className = "stoplist-row";
+        row.innerHTML = `
+          <div>
+            <strong>${item.name}</strong>
+            <div style="font-size:0.78rem;color:var(--muted)">${item.category_name} • ${item.price.toLocaleString("ru-RU")} so'm</div>
+          </div>
+          <button class="add-btn" style="${item.is_available ? '' : 'border-color:var(--red);color:var(--red);'}"
+            onclick="toggleItem(${item.id}, ${!item.is_available})">
+            ${item.is_available ? "✅ Mavjud" : "🚫 Tugagan"}
+          </button>
+        `;
+        box.appendChild(row);
+      });
+    }
+
+    async function toggleItem(id, avail) {
+      await fetch(`/api/menu/${id}/availability`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ is_available: avail })
+      });
+      loadStopList();
+    }
+
+    document.getElementById("refreshBtn").onclick = () => { loadOrders(); loadStopList(); loadConversations(); };
+    loadOrders();
+    loadStopList();
+    loadConversations();
+    setInterval(() => { loadOrders(); loadConversations(); }, 5000);
+  </script>
+</body>
+</html>

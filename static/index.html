@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Choyxona AI — Ovozli AI-Ofitsiant</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-dot"></div>
+      <div>
+        <h1>Choyxona AI</h1>
+        <span class="subtitle">Ovozli va aqlli restoran ofitsianti</span>
+      </div>
+    </div>
+
+    <div class="topbar-controls">
+      <label class="control-pill">
+        <span>Stol:</span>
+        <select id="tableSelect">
+          <option value="1">1-stol</option>
+          <option value="2">2-stol</option>
+          <option value="3">3-stol</option>
+          <option value="4">4-stol</option>
+          <option value="5">5-stol</option>
+          <option value="6">6-stol</option>
+          <option value="7">7-stol</option>
+          <option value="8">8-stol</option>
+        </select>
+      </label>
+
+      <label class="control-pill">
+        <span>Til:</span>
+        <select id="langSelect">
+          <option value="uz">O'zbek</option>
+          <option value="ru">Русский</option>
+          <option value="en">English</option>
+        </select>
+      </label>
+
+      <button id="voiceToggleBtn" class="control-btn active" title="Ovozli javobni yoqish/o'chirish">
+        🔊 Ovoz: Yoqilgan
+      </button>
+
+      <button id="newSessionBtn" class="control-btn" title="Yangi mijoz suhbatini boshlash">
+        🆕 Yangi mijoz
+      </button>
+
+      <a href="/kitchen" class="control-btn link-btn">🍳 Oshxona paneli</a>
+    </div>
+  </header>
+
+  <div id="orderCountdownBanner" class="countdown-banner hidden" role="status" aria-live="polite">
+    <span id="orderCountdownBannerText"></span>
+  </div>
+
+  <div id="readyOrderBanner" class="ready-banner hidden" role="status" aria-live="polite">
+    <span id="readyOrderBannerText"></span>
+  </div>
+
+  <main class="layout">
+    <!-- Chap qism: Alisa uslubidagi Ovozli AI-Ofitsiant -->
+    <section class="panel ai-panel">
+      <div class="orb-header">
+        <div id="aiOrb" class="ai-orb idle">
+          <div class="orb-ring"></div>
+          <div class="orb-core">🎙️</div>
+        </div>
+        <div class="orb-info">
+          <div class="orb-title-row">
+            <h2 id="orbStatusTitle">Men tinglashga tayyorman</h2>
+            <span id="queueBadge" class="queue-badge hidden"></span>
+          </div>
+          <p id="orbStatusDesc">Mikrofon tugmasini bosing yoki quyida yozing</p>
+        </div>
+        <button id="micBtn" class="mic-btn">
+          <span class="mic-icon">🎤</span>
+          <span id="micBtnLabel">Gapirish</span>
+        </button>
+      </div>
+
+      <div id="chatMessages" class="chat-messages"></div>
+
+      <div id="suggestionsBar" class="suggestions-bar"></div>
+
+      <form id="chatForm" class="chat-input-row">
+        <input
+          id="chatInput"
+          type="text"
+          placeholder="Yozing: masalan, 2 ta to'y oshi va 1 choynak ko'k choy..."
+          autocomplete="off"
+        />
+        <button type="submit" class="send-btn" title="Xabar yuborish (suhbat/savatcha)">💬 Yuborish</button>
+        <button type="button" id="textOrderBtn" class="quick-order-btn" title="Yozilgan xabarni yoki savatchani darhol buyurtma qilish">
+          🚀 Buyurtma berish
+        </button>
+      </form>
+    </section>
+
+    <!-- O'ng qism: Jonli Menyu va Savatcha -->
+    <section class="right-column">
+      <div class="panel menu-panel">
+        <div class="panel-header">
+          <h2>📋 Restoran Menyusi</h2>
+          <input id="menuSearch" type="search" class="menu-search" placeholder="Taom qidirish..." />
+        </div>
+        <div id="categoryTabs" class="category-tabs"></div>
+        <div id="menuGrid" class="menu-grid"></div>
+      </div>
+
+      <div class="panel cart-panel">
+        <div class="panel-header">
+          <h2>🛒 Buyurtma savatchasi (<span id="cartCount">0</span>)</h2>
+          <button id="clearCartBtn" class="text-danger-btn" title="Savatchani tozalash">Tozalash</button>
+        </div>
+        <div id="cartItems" class="cart-items">
+          <p class="empty-hint">Savatcha bo'sh. AI ga ayting yoki menyudan tanlang.</p>
+        </div>
+        <div class="cart-footer">
+          <div class="cart-total">
+            <span>Jami summa:</span>
+            <strong id="cartTotal">0 so'm</strong>
+          </div>
+          <button id="confirmOrderBtn" class="confirm-btn" disabled>
+            ✅ Buyurtmani tasdiqlash
+          </button>
+        </div>
+        <div id="myOrdersSection" class="my-orders-section">
+          <div class="my-orders-title">🧾 Bergan buyurtmalarim</div>
+          <div id="myOrdersList" class="my-orders-list">
+            <span class="empty-orders-hint">Hali tasdiqlangan buyurtma yo'q</span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Tasdiqlangan buyurtma cheki oynasi -->
+  <div id="orderModal" class="modal hidden">
+    <div class="modal-card receipt-card">
+      <div class="modal-badge">🧾 Buyurtma cheki • Oshxonaga yuborildi</div>
+      <h3 id="modalOrderTitle">Chek #1</h3>
+      <div id="modalReceiptMeta" class="receipt-meta"></div>
+      <div class="receipt-divider"></div>
+      <div id="modalReceiptItems" class="receipt-items"></div>
+      <div class="receipt-divider"></div>
+      <div id="modalReceiptTotal" class="receipt-total"></div>
+      <div id="modalReceiptEta" class="receipt-eta"></div>
+      <p id="modalOrderDetails" class="receipt-note"></p>
+      <button id="closeModalBtn" class="confirm-btn">Yopish</button>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
